@@ -1,0 +1,352 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Team {
+  id           String         @id @default(cuid())
+  slug         String         @unique
+  name         String
+  industry     String         @default("B2B product")
+  workspace    String         @default("")
+  setupStep    Int            @default(0)
+  setupDone    Boolean        @default(false)
+  queryRetainD Int            @default(90)
+  status       String         @default("active")
+  archivedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  members      Membership[]
+  invites      Invite[]
+  documents    Document[]
+  connectors   Connector[]
+  queries      QueryLog[]
+  audits       AuditEvent[]
+  subscription Subscription?
+  searchConfig SearchConfig?
+  sessions     Session[]
+  saved        SavedQuery[]
+  feedback     Feedback[]
+  settings     WorkspaceSetting?
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  slack        String       @default("")
+  status       String       @default("active")
+  platformAdmin Boolean     @default(false)
+  lastLoginAt  DateTime?
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+  sessions     Session[]
+  queries      QueryLog[]
+  audits       AuditEvent[]
+  invitesSent  Invite[]     @relation("Inviter")
+  saved        SavedQuery[]
+  feedback     Feedback[]
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  role      String   @default("member")
+  status    String   @default("active")
+  joinedAt  DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([teamId])
+}
+
+model Invite {
+  id        String    @id @default(cuid())
+  teamId    String
+  email     String
+  role      String    @default("member")
+  status    String    @default("pending")
+  token     String    @unique
+  inviterId String?
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  inviter   User?     @relation("Inviter", fields: [inviterId], references: [id])
+
+  @@index([teamId, email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  teamId    String
+  expiresAt DateTime
+  revokedAt  DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([expiresAt])
+}
+
+model Connector {
+  id           String    @id @default(cuid())
+  teamId       String
+  source       String
+  status       String    @default("disconnected")
+  mode         String    @default("demo")
+  account      String    @default("")
+  items        Int       @default(0)
+  lastSyncAt   DateTime?
+  lastError    String    @default("")
+  checkpoint   String    @default("")
+  secretEnc    String    @default("")
+  team         Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  syncs        SyncRun[]
+  jobs         SyncJob[]
+
+  @@unique([teamId, source])
+}
+
+model SyncRun {
+  id          String    @id @default(cuid())
+  connectorId String
+  status      String
+  added       Int       @default(0)
+  updated     Int       @default(0)
+  deleted     Int       @default(0)
+  error       String    @default("")
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  connector   Connector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+}
+
+model SyncJob {
+  id          String    @id @default(cuid())
+  teamId      String
+  connectorId String
+  operation   String    @default("sync")
+  status      String    @default("queued")
+  progress    Int       @default(0)
+  retryCount  Int       @default(0)
+  maxRetries  Int       @default(3)
+  nextRetryAt DateTime?
+  checkpoint  String    @default("")
+  imported    Int       @default(0)
+  updated     Int       @default(0)
+  skipped     Int       @default(0)
+  deleted     Int       @default(0)
+  error       String    @default("")
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  connector   Connector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, status, createdAt])
+  @@index([connectorId, status])
+}
+
+model Document {
+  id           String    @id
+  teamId       String
+  source       String
+  externalId   String
+  type         String
+  title        String
+  path         String    @default("")
+  url          String    @default("")
+  owner        String    @default("")
+  snippet      String    @default("")
+  body         String    @default("")
+  tags         String    @default("")
+  createdOn    String    @default("")
+  updatedOn    String    @default("")
+  indexedAt    DateTime  @default(now())
+  deleted      Boolean   @default(false)
+  restricted   Boolean   @default(false)
+  redacted     Boolean   @default(false)
+  team         Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, source, externalId])
+  @@index([teamId, source, deleted])
+  @@index([teamId, updatedOn])
+}
+
+model QueryLog {
+  id          String     @id @default(cuid())
+  teamId      String
+  userId      String?
+  query       String
+  via         String     @default("web")
+  confidence  String     @default("")
+  hits        Int        @default(0)
+  tookMs      Int        @default(0)
+  mode        String     @default("extractive")
+  sources     String     @default("")
+  error       String     @default("")
+  category    String     @default("")
+  createdAt   DateTime   @default(now())
+  team        Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User?      @relation(fields: [userId], references: [id])
+  feedback    Feedback[]
+
+  @@index([teamId, createdAt])
+}
+
+model Feedback {
+  id        String    @id @default(cuid())
+  teamId    String
+  userId    String?
+  queryId   String
+  helpful   Boolean
+  note      String    @default("")
+  createdAt DateTime  @default(now())
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+  query     QueryLog  @relation(fields: [queryId], references: [id], onDelete: Cascade)
+}
+
+model SavedQuery {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id        String   @id @default(cuid())
+  teamId    String   @unique
+  plan      String   @default("Ori Team")
+  planCode  String   @default("ori-team")
+  seats     Int      @default(5)
+  annual    Boolean  @default(false)
+  status    String   @default("trial")
+  trialDays Int      @default(14)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model Plan {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  name              String
+  active            Boolean  @default(true)
+  monthlyPriceCents Int
+  annualPriceCents  Int
+  minSeats          Int      @default(5)
+  maxSeats          Int      @default(30)
+  trialDays         Int      @default(14)
+  features          String   @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model WorkspaceSetting {
+  id               String   @id @default(cuid())
+  teamId           String   @unique
+  inviteExpiryDays Int      @default(7)
+  seatLimit        Int      @default(30)
+  syncIntervalM    Int      @default(0)
+  aiEnabled        Boolean  @default(true)
+  supportEnabled   Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  team             Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model HelpArticle {
+  id        String                @id @default(cuid())
+  slug      String                @unique
+  category  String                @default("General")
+  title     String
+  body      String
+  published Boolean               @default(false)
+  version   Int                   @default(1)
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  revisions HelpArticleRevision[]
+
+  @@index([published, category, updatedAt])
+}
+
+model HelpArticleRevision {
+  id        String      @id @default(cuid())
+  articleId String
+  version   Int
+  title     String
+  body      String
+  category  String
+  authorId  String?
+  createdAt DateTime    @default(now())
+  article   HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, version])
+  @@index([articleId, createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String   @default("")
+}
+
+model AiRequest {
+  id          String   @id @default(cuid())
+  teamId      String?
+  surface     String
+  provider    String   @default("")
+  model       String   @default("")
+  latencyMs   Int      @default(0)
+  inputTokens Int      @default(0)
+  outputTokens Int     @default(0)
+  estimatedCostCents Int @default(0)
+  status      String   @default("success")
+  createdAt   DateTime @default(now())
+
+  @@index([teamId, createdAt])
+  @@index([surface, status, createdAt])
+}
+
+model SearchConfig {
+  id           String @id @default(cuid())
+  teamId       String @unique
+  titleWeight  Float  @default(14)
+  recencyBoost Float  @default(3)
+  slackPenalty Float  @default(2)
+  maxResults   Int    @default(6)
+  team         Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  teamId     String
+  userId     String?
+  action     String
+  resource   String   @default("")
+  metadata   String   @default("{}")
+  createdAt  DateTime @default(now())
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@index([teamId, createdAt])
+}
+
+model SensitiveRule {
+  id      String  @id @default(cuid())
+  pattern String
+  label   String  @unique
+  active  Boolean @default(true)
+}

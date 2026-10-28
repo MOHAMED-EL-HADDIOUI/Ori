@@ -1,0 +1,19 @@
+{
+  "name": "ori-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "seed": "node prisma/seed.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "prisma": "^5.22.0"
+  }
+}

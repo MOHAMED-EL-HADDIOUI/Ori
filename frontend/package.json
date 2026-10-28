@@ -1,0 +1,20 @@
+{
+  "name": "ori-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 5173",
+    "test": "node --test src/theme.test.js src/pages/Ask.test.js src/pages/Team.test.js src/pages/Pricing.test.js src/pages/Setup.test.js"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}
